@@ -1,0 +1,10 @@
+{
+  "name": "api",
+  "private": true,
+  "description": "Spring Boot API — các script chỉ là lối tắt gọi Maven Wrapper",
+  "scripts": {
+    "dev": "./mvnw spring-boot:run",
+    "build": "./mvnw -B -DskipTests package",
+    "test": "./mvnw -B test"
+  }
+}

@@ -1,0 +1,8 @@
+target/
+.mvn/
+mvnw
+mvnw.cmd
+.env
+db/
+node_modules/
+package.json
