@@ -97,6 +97,11 @@ jobs:
             set -e
             cd "${{ secrets.VPS_PATH }}"
             git pull --ff-only
-            docker compose -f docker-compose.prod.yml --env-file .env pull
-            docker compose -f docker-compose.prod.yml --env-file .env up -d --remove-orphans
+            # .env trên VPS khai báo COMPOSE_FILE/COMPOSE_PROFILES (xem deploy/prod.env.example)
+            if grep -q '^IMAGE_PREFIX=ghcr.io' .env; then
+              docker compose pull --ignore-buildable
+              docker compose up -d --remove-orphans
+            else
+              docker compose up -d --build --remove-orphans
+            fi
             docker image prune -f

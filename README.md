@@ -141,7 +141,8 @@ pnpm workspace · Docker / Docker Compose · nginx · GitHub Actions · GHCR · 
 ├── .github/workflows/ci.yml        # Lint, typecheck, build, test, đẩy image GHCR
 ├── .github/workflows/deploy.yml    # Deploy Render / Vercel / VPS
 ├── docker-compose.yml              # Chạy local đầy đủ
-├── docker-compose.prod.yml         # Chạy production trên VPS (image GHCR)
+├── docker-compose.prod.yml         # Production trên VPS (build tại chỗ hoặc image GHCR, HTTPS qua Caddy)
+├── deploy/                         # Caddyfile, prod.env.example
 ├── render.yaml                     # Render Blueprint
 ├── package.json  pnpm-workspace.yaml
 └── .env.example
@@ -291,24 +292,36 @@ Các job dùng GitHub Environment `production` — có thể bật *Required rev
 
 > Có thể deploy web lên Render Static Site (đã khai báo trong `render.yaml`) thay cho Vercel.
 
-### Phương án B — Một VPS với Docker Compose
+### Phương án B — Một VPS với Docker Compose (build ngay trên VPS)
+
+Yêu cầu: VPS Ubuntu 22.04/24.04, **RAM ≥ 2 GB** (1 GB thì cần thêm swap), mở cổng 22/80/443. Có tên miền thì trỏ bản ghi **A** về IP VPS để bật HTTPS.
 
 ```bash
-# Trên VPS (Ubuntu, đã cài Docker)
-git clone https://github.com/<owner>/<repo>.git hotel && cd hotel
-cp .env.example .env
-#  → đặt mật khẩu MySQL mạnh, JWT_SECRET, key Cloudinary/SendGrid/SePay,
-#    IMAGE_PREFIX=ghcr.io/<owner>/<repo-viết-thường>, WEB_PORT=80
-#    CORS_ALLOWED_ORIGINS=https://your-domain.com
-# Nếu package GHCR ở chế độ private: echo <PAT> | docker login ghcr.io -u <user> --password-stdin
-docker compose -f docker-compose.prod.yml --env-file .env pull
-docker compose -f docker-compose.prod.yml --env-file .env up -d
+# 1. Cài Docker
+curl -fsSL https://get.docker.com | sh
+sudo usermod -aG docker $USER && newgrp docker
+
+# 2. Lấy code (repo private: dùng Personal Access Token hoặc deploy key)
+git clone -b feat/monorepo https://github.com/<owner>/<repo>.git hotel && cd hotel
+
+# 3. Cấu hình
+cp deploy/prod.env.example .env
+nano .env        # DOMAIN, mật khẩu MySQL, JWT_SECRET (openssl rand -base64 32), key Cloudinary/SendGrid/SePay
+#   Có tên miền: giữ COMPOSE_PROFILES=https, WEB_PORT=127.0.0.1:8080
+#   Chỉ có IP  : COMPOSE_PROFILES=   và   WEB_PORT=80
+
+# 4. Build & chạy (file .env đã chọn sẵn docker-compose.prod.yml)
+docker compose up -d --build
+docker compose logs -f api     # chờ "Started Application"
 ```
 
-- Web (nginx) lắng nghe `WEB_PORT` và proxy `/api` sang API — chỉ cần mở 1 cổng.
-- HTTPS: đặt Caddy / Nginx Proxy Manager / Cloudflare Tunnel phía trước.
-- Thêm secrets `VPS_*` để mỗi lần merge `main` GitHub Actions tự `pull` + `up -d`.
-- Sao lưu DB: `docker compose -f docker-compose.prod.yml exec mysql mysqldump -uroot -p railway > backup.sql`.
+- Truy cập `https://<tên-miền>` (Caddy tự xin chứng chỉ Let's Encrypt) hoặc `http://<IP-VPS>`.
+- Chỉ Caddy/nginx mở cổng ra ngoài; API và MySQL nằm trong mạng nội bộ Docker.
+- **Cập nhật phiên bản**: `git pull && docker compose up -d --build`.
+- **Tự deploy từ GitHub**: thêm secrets `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_PATH` (đường dẫn thư mục `hotel`). Sau khi merge `main`, workflow Deploy SSH vào VPS, `git pull` rồi build lại (hoặc kéo image GHCR nếu `.env` có `IMAGE_PREFIX=ghcr.io/...`).
+- **Sao lưu DB**: `docker compose exec mysql sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" railway' > backup-$(date +%F).sql`.
+- Webhook SePay: `https://<tên-miền>/api/sepay/webhook`.
+- ⚠️ Tài khoản `admin@gmail.com` trong `db.sql` có mật khẩu `123456` — **đổi ngay sau khi deploy** (trang Tài khoản → Thông tin tài khoản).
 
 ### Phương án C — Tự build image không qua CI
 
