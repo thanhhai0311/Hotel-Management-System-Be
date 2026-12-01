@@ -24,7 +24,7 @@ export default function Promotions() {
             const live = isPromotionLive(p);
             const types = (roomPromos.data || []).filter((rp) => rp.promotionId === p.id);
             return (
-              <Col xs={24} md={12} lg={8} key={p.id}>
+              <Col xs={24} md={12} lg={8} xxl={6} key={p.id}>
                 <Card
                   cover={<img className="cover-img" src={p.banner || PLACEHOLDER_IMG} alt={p.name} style={{ opacity: live ? 1 : 0.5 }} />}
                   actions={[

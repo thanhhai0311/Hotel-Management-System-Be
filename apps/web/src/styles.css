@@ -6,7 +6,8 @@ body { background: #f4f6fb; color: #1f2937; -webkit-font-smoothing: antialiased;
 a { color: inherit; }
 
 /* ---------- Layout chung ---------- */
-.container { max-width: 1200px; margin: 0 auto; padding: 0 16px; }
+.container { max-width: 1440px; margin: 0 auto; padding: 0 24px; }
+@media (max-width: 640px) { .container { padding: 0 16px; } }
 .page-header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
 
 /* ---------- Public ---------- */

@@ -115,7 +115,7 @@ export default function Home() {
               {roomTypes.map((t) => {
                 const promo = bestPromotion(t.id, roomPromos.data || [], promos.data || []);
                 return (
-                  <Col xs={24} sm={12} lg={8} key={t.id}>
+                  <Col xs={24} sm={12} lg={8} xxl={6} key={t.id}>
                     <Card
                       hoverable
                       className="room-card"
