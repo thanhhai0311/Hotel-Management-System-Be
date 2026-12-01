@@ -73,8 +73,8 @@ jobs:
           npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
           npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN"
 
-  # Toàn bộ hệ thống → VPS bằng docker compose + image GHCR.
-  # Secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY, VPS_PATH (thư mục chứa docker-compose.prod.yml và .env)
+  # Toàn bộ hệ thống → VPS: SSH vào, git pull, build lại bằng docker compose.
+  # Secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY, VPS_PATH (thư mục repo trên VPS), VPS_PORT (tuỳ chọn, mặc định 22)
   vps:
     if: >-
       (github.event_name == 'workflow_dispatch' && inputs.target == 'all') ||
@@ -91,8 +91,11 @@ jobs:
         if: env.VPS_HOST != ''
         with:
           host: ${{ secrets.VPS_HOST }}
+          port: ${{ secrets.VPS_PORT || 22 }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
+          # Build Java + web trên VPS mất vài phút
+          command_timeout: 30m
           script: |
             set -e
             cd "${{ secrets.VPS_PATH }}"

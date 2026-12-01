@@ -21,6 +21,10 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Cần đặt MYSQL_PASSWORD trong .env}
       TZ: Asia/Ho_Chi_Minh
     command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    ports:
+      # Chỉ mở trên localhost của VPS (internet KHÔNG truy cập được).
+      # Xem DB từ máy cá nhân bằng DBeaver/Workbench qua SSH tunnel tới cổng này.
+      - "${MYSQL_BIND:-127.0.0.1:3307}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
       # Chỉ chạy ở lần khởi tạo đầu tiên (volume trống). Không nạp seed-dev.sql ở production.
