@@ -323,6 +323,46 @@ docker compose logs -f api     # chờ "Started Application"
 - Webhook SePay: `https://<tên-miền>/api/sepay/webhook`.
 - ⚠️ Tài khoản `admin@gmail.com` trong `db.sql` có mật khẩu `123456` — **đổi ngay sau khi deploy** (trang Tài khoản → Thông tin tài khoản).
 
+### Phương án B2 — VPS chạy bằng PM2 (không cần sudo)
+
+API (`java -jar`) và Web (`apps/web/server.mjs`: phục vụ file tĩnh + proxy `/api`) chạy dưới **PM2**; chỉ MySQL chạy bằng Docker. Một lệnh để build và cập nhật: [`deploy/pm2-deploy.sh`](deploy/pm2-deploy.sh) — build lỗi thì dừng, bản đang chạy giữ nguyên.
+
+**Cài đặt một lần** (không cần sudo, mọi thứ nằm trong `$HOME`):
+
+```bash
+# Node 22 + pnpm + PM2 (qua nvm)
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+. ~/.nvm/nvm.sh && nvm install 22 && corepack enable && npm i -g pm2
+
+# JDK 17 (Temurin) vào ~/.jdks/jdk-17
+mkdir -p ~/.jdks && curl -L "https://api.adoptium.net/v3/binary/latest/17/ga/linux/x64/jdk/hotspot/normal/eclipse" | tar xz -C ~/.jdks
+ln -sfn ~/.jdks/jdk-17.* ~/.jdks/jdk-17 && ~/.jdks/jdk-17/bin/java -version
+
+# MySQL (Docker) — chỉ chạy service mysql, mở 127.0.0.1:3307
+cd ~/hotel && docker compose up -d mysql
+
+# Cấu hình API: Spring đọc apps/api/.env
+cp apps/api/.env.example apps/api/.env && chmod 600 apps/api/.env
+#   MYSQL_HOST=127.0.0.1  MYSQL_PORT=3307  MYSQL_USER/MYSQL_PASSWORD như .env gốc, JWT_SECRET, key Cloudinary/SendGrid/SePay
+
+# Lần chạy đầu
+bash deploy/pm2-deploy.sh --no-pull
+
+# Tự chạy lại sau khi VPS khởi động (không cần sudo)
+(crontab -l 2>/dev/null; echo '@reboot . $HOME/.nvm/nvm.sh && pm2 resurrect') | crontab -
+```
+
+**Mỗi lần có code mới**: `cd ~/hotel && bash deploy/pm2-deploy.sh` (tự `git pull` → build → `pm2 reload`). Với GitHub Actions (secrets `VPS_*`), workflow Deploy tự nhận ra chế độ PM2 và chạy script này.
+
+| Việc | Lệnh |
+| --- | --- |
+| Trạng thái | `pm2 status` |
+| Log | `pm2 logs hotel-api` / `pm2 logs hotel-web` |
+| Khởi động lại | `pm2 restart hotel-api` |
+| Đổi cổng web | `WEB_PORT=9090 bash deploy/pm2-deploy.sh --no-pull` |
+
+> Không chạy đồng thời với container `api`/`web` của Docker (trùng cổng 8080/8081): chuyển sang PM2 thì `docker compose rm -sf api web` và chỉ `docker compose up -d mysql`.
+
 ### Phương án C — Tự build image không qua CI
 
 ```bash

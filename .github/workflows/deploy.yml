@@ -100,6 +100,12 @@ jobs:
             set -e
             cd "${{ secrets.VPS_PATH }}"
             git pull --ff-only
+            # Chế độ PM2 (đã chạy deploy/pm2-deploy.sh ít nhất 1 lần) → build + pm2 reload
+            if [ -s "$HOME/.nvm/nvm.sh" ] && (. "$HOME/.nvm/nvm.sh"; pm2 describe hotel-api >/dev/null 2>&1); then
+              bash deploy/pm2-deploy.sh --no-pull
+              exit 0
+            fi
+            # Chế độ Docker
             # .env trên VPS khai báo COMPOSE_FILE/COMPOSE_PROFILES (xem deploy/prod.env.example)
             if grep -q '^IMAGE_PREFIX=ghcr.io' .env; then
               docker compose pull --ignore-buildable

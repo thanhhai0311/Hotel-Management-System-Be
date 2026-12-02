@@ -97,6 +97,20 @@ services:
       - caddy-data:/data
       - caddy-config:/config
 
+  # Giao diện web xem/sửa DB. Chỉ bật khi cần, chỉ mở trên localhost của VPS (truy cập qua SSH tunnel):
+  #   docker compose --profile dbadmin up -d adminer    →  ssh -L 8082:127.0.0.1:8082 <user>@<IP-VPS>
+  #   rồi mở http://localhost:8082 trên máy bạn.  Tắt: docker compose stop adminer
+  adminer:
+    image: adminer:4.8.1
+    profiles: [dbadmin]
+    restart: "no"
+    depends_on:
+      - mysql
+    environment:
+      ADMINER_DEFAULT_SERVER: mysql
+    ports:
+      - "${ADMINER_BIND:-127.0.0.1:8082}:8080"
+
 volumes:
   mysql-data:
   caddy-data:

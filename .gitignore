@@ -2,6 +2,8 @@
 node_modules/
 .pnpm-store/
 dist/
+dist-next/
+dist-prev/
 *.tsbuildinfo
 .vite/
 .vercel/
@@ -21,3 +23,6 @@ pnpm-debug.log*
 Thumbs.db
 .idea/
 .vscode/
+
+# PM2: jar đang chạy
+apps/api/run/
