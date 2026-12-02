@@ -1,0 +1,11 @@
+{
+  "name": "api",
+  "private": true,
+  "description": "Spring Boot API — các script chỉ là lối tắt gọi Maven Wrapper",
+  "scripts": {
+    "dev": "./mvnw spring-boot:run",
+    "build": "./mvnw -B -q -DskipTests package",
+    "test": "./mvnw -B test",
+    "swap": "ls target/hotel-management-system-*.jar >/dev/null 2>&1 || { echo 'Chưa có jar — chạy build trước'; exit 1; }; mkdir -p run && cp target/hotel-management-system-*.jar run/app.jar.next && mv -f run/app.jar.next run/app.jar"
+  }
+}

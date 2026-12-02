@@ -1,0 +1,116 @@
+name: Deploy
+
+# Tự động chạy sau khi CI trên nhánh main thành công, hoặc chạy tay từ tab Actions.
+# Mỗi đích triển khai chỉ chạy khi các secret tương ứng đã được cấu hình — thiếu secret thì bỏ qua.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Triển khai phần nào
+        type: choice
+        options: [all, api, web]
+        default: all
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  # API → Render (Docker). Secret: RENDER_DEPLOY_HOOK_API
+  api-render:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.target != 'web') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_API }}
+    steps:
+      - name: Trigger Render deploy
+        if: env.HOOK != ''
+        run: curl -fsS -X POST "$HOOK"
+      - name: Bỏ qua
+        if: env.HOOK == ''
+        run: echo "::notice::Chưa cấu hình RENDER_DEPLOY_HOOK_API — bỏ qua deploy API lên Render"
+
+  # Web → Vercel. Secrets: VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID
+  web-vercel:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.target != 'api') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - name: Bỏ qua
+        if: env.VERCEL_TOKEN == ''
+        run: echo "::notice::Chưa cấu hình VERCEL_TOKEN — bỏ qua deploy web lên Vercel"
+      - uses: actions/checkout@v4
+        if: env.VERCEL_TOKEN != ''
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - uses: pnpm/action-setup@v4
+        if: env.VERCEL_TOKEN != ''
+      - uses: actions/setup-node@v4
+        if: env.VERCEL_TOKEN != ''
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Build & deploy
+        if: env.VERCEL_TOKEN != ''
+        run: |
+          npx --yes vercel@latest pull --yes --environment=production --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest build --prod --token="$VERCEL_TOKEN"
+          npx --yes vercel@latest deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+  # Toàn bộ hệ thống → VPS: SSH vào, git pull, build lại bằng docker compose.
+  # Secrets: VPS_HOST, VPS_USER, VPS_SSH_KEY, VPS_PATH (thư mục repo trên VPS), VPS_PORT (tuỳ chọn, mặc định 22)
+  vps:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.target == 'all') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    environment: production
+    env:
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+    steps:
+      - name: Bỏ qua
+        if: env.VPS_HOST == ''
+        run: echo "::notice::Chưa cấu hình VPS_HOST — bỏ qua deploy VPS"
+      - uses: appleboy/ssh-action@v1.2.0
+        if: env.VPS_HOST != ''
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          # Build Java + web trên VPS mất vài phút
+          command_timeout: 30m
+          script: |
+            set -e
+            cd "${{ secrets.VPS_PATH }}"
+            git pull --ff-only
+            # Chế độ PM2 (đã chạy deploy/pm2-deploy.sh ít nhất 1 lần) → build + pm2 reload
+            if [ -s "$HOME/.nvm/nvm.sh" ] && (. "$HOME/.nvm/nvm.sh"; pm2 describe hotel-api >/dev/null 2>&1); then
+              bash deploy/pm2-deploy.sh --no-pull
+              exit 0
+            fi
+            # Chế độ Docker
+            # .env trên VPS khai báo COMPOSE_FILE/COMPOSE_PROFILES (xem deploy/prod.env.example)
+            if grep -q '^IMAGE_PREFIX=ghcr.io' .env; then
+              docker compose pull --ignore-buildable
+              docker compose up -d --remove-orphans
+            else
+              docker compose up -d --build --remove-orphans
+            fi
+            docker image prune -f

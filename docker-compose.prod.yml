@@ -1,0 +1,117 @@
+# Production trên 1 VPS: MySQL + API + Web (nginx), tuỳ chọn Caddy (HTTPS tự động).
+#
+#   Build trực tiếp trên VPS từ code đang checkout:
+#     docker compose -f docker-compose.prod.yml up -d --build
+#   Có tên miền + HTTPS (Let's Encrypt tự động):
+#     docker compose -f docker-compose.prod.yml --profile https up -d --build
+#   Dùng image CI đã đẩy lên GHCR (sau khi merge main) thay vì build:
+#     IMAGE_PREFIX=ghcr.io/<owner>/<repo> → docker compose -f docker-compose.prod.yml pull && ... up -d
+#
+# Chỉ web (hoặc caddy) mở cổng ra ngoài; MySQL và API chỉ truy cập được trong mạng nội bộ Docker.
+name: hotel-prod
+
+services:
+  mysql:
+    image: mysql:8.4
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Cần đặt MYSQL_ROOT_PASSWORD trong .env}
+      MYSQL_DATABASE: ${MYSQL_DB:-railway}
+      MYSQL_USER: ${MYSQL_USER:?Cần đặt MYSQL_USER trong .env}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Cần đặt MYSQL_PASSWORD trong .env}
+      TZ: Asia/Ho_Chi_Minh
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_0900_ai_ci"]
+    ports:
+      # Chỉ mở trên localhost của VPS (internet KHÔNG truy cập được).
+      # Xem DB từ máy cá nhân bằng DBeaver/Workbench qua SSH tunnel tới cổng này.
+      - "${MYSQL_BIND:-127.0.0.1:3307}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # Chỉ chạy ở lần khởi tạo đầu tiên (volume trống). Không nạp seed-dev.sql ở production.
+      - ./apps/api/db/db.sql:/docker-entrypoint-initdb.d/01-schema-and-data.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\""]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  api:
+    image: ${IMAGE_PREFIX:-hotel}-api:${IMAGE_TAG:-latest}
+    build: ./apps/api
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: ${MYSQL_HOST:-mysql}
+      MYSQL_PORT: ${MYSQL_INTERNAL_PORT:-3306}
+      MYSQL_DB: ${MYSQL_DB:-railway}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Cần đặt JWT_SECRET trong .env}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+      AWS_REGION: ${AWS_REGION:-ap-southeast-1}
+      AWS_BUCKET_NAME: ${AWS_BUCKET_NAME:-dummy}
+      AWS_ACCESS_KEY: ${AWS_ACCESS_KEY:-dummy}
+      AWS_SECRET_KEY: ${AWS_SECRET_KEY:-dummy}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-dummy}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-dummy}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-dummy}
+      SENDGRID_API_KEY: ${SENDGRID_API_KEY:-dummy}
+      MAIL_USERNAME: ${MAIL_USERNAME:-no-reply@example.com}
+      SEPAY_API_KEY: ${SEPAY_API_KEY:-dummy}
+      # Web và API cùng domain qua nginx nên không cần CORS; chỉ cần khi có client khác domain gọi thẳng API
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost}
+      JAVA_OPTS: ${JAVA_OPTS:--Xms256m -Xmx512m}
+
+  web:
+    image: ${IMAGE_PREFIX:-hotel}-web:${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: always
+    depends_on:
+      - api
+    environment:
+      API_UPSTREAM: http://api:8081
+    ports:
+      # Không dùng HTTPS: để 80 (truy cập http://<IP VPS>).
+      # Dùng profile https: đặt WEB_PORT=127.0.0.1:8080 để chỉ Caddy truy cập được.
+      - "${WEB_PORT:-80}:80"
+
+  # HTTPS tự động (Let's Encrypt). Cần tên miền đã trỏ A record về IP VPS.
+  caddy:
+    image: caddy:2.8-alpine
+    profiles: [https]
+    restart: always
+    depends_on:
+      - web
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  # Giao diện web xem/sửa DB. Chỉ bật khi cần, chỉ mở trên localhost của VPS (truy cập qua SSH tunnel):
+  #   docker compose --profile dbadmin up -d adminer    →  ssh -L 8082:127.0.0.1:8082 <user>@<IP-VPS>
+  #   rồi mở http://localhost:8082 trên máy bạn.  Tắt: docker compose stop adminer
+  adminer:
+    image: adminer:4.8.1
+    profiles: [dbadmin]
+    restart: "no"
+    depends_on:
+      - mysql
+    environment:
+      ADMINER_DEFAULT_SERVER: mysql
+    ports:
+      - "${ADMINER_BIND:-127.0.0.1:8082}:8080"
+
+volumes:
+  mysql-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,28 @@
+{
+  "name": "hotel-management-system",
+  "private": true,
+  "description": "Hệ thống quản lý khách sạn & đặt phòng — monorepo (Spring Boot API + React web)",
+  "packageManager": "pnpm@10.12.1",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter web --filter api dev",
+    "dev:web": "pnpm --filter web dev",
+    "dev:api": "pnpm --filter api dev",
+    "db:up": "docker compose up -d mysql",
+    "db:down": "docker compose down",
+    "build": "pnpm --filter web build && pnpm --filter api build",
+    "lint": "pnpm --filter web lint",
+    "typecheck": "pnpm --filter web typecheck",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down",
+    "build:web": "pnpm --filter web build",
+    "build:api": "pnpm --filter api build",
+    "release:build": "pnpm --filter web build:release && pnpm --filter api build",
+    "release:swap": "pnpm --filter web swap && pnpm --filter api swap",
+    "pm2:reload": "pm2 startOrReload ecosystem.config.cjs --update-env && pm2 save",
+    "release": "pnpm release:build && pnpm release:swap && pnpm pm2:reload",
+    "deploy:pm2": "bash deploy/pm2-deploy.sh"
+  }
+}
