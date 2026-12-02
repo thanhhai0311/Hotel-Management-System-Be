@@ -18,25 +18,15 @@ export JAVA_BIN="${JAVA_BIN:-$(command -v java)}"
 
 [ "${1:-}" = "--no-pull" ] || git pull --ff-only
 
-echo "==> [1/4] Web: cài thư viện, kiểm tra kiểu, build"
+echo "==> [1/4] Cài thư viện"
 pnpm install --frozen-lockfile
-pnpm --filter web typecheck
-pnpm --filter web exec vite build --outDir dist-next --emptyOutDir
 
-echo "==> [2/4] API: build jar"
-(cd apps/api && ./mvnw -B -q -DskipTests package)
+echo "==> [2/4] Build web + API (định nghĩa trong package.json: release:build)"
+pnpm release:build
 
-echo "==> [3/4] Chuyển sang bản mới"
-mkdir -p apps/api/run
-# Copy rồi mv: JVM đang chạy giữ file cũ, không bị hỏng giữa chừng
-cp apps/api/target/hotel-management-system-*.jar apps/api/run/app.jar.next
-mv -f apps/api/run/app.jar.next apps/api/run/app.jar
-rm -rf apps/web/dist-prev
-[ -d apps/web/dist ] && mv apps/web/dist apps/web/dist-prev
-mv apps/web/dist-next apps/web/dist
-
-pm2 startOrReload ecosystem.config.cjs --update-env
-pm2 save >/dev/null
+echo "==> [3/4] Chuyển sang bản mới + pm2 reload (release:swap, pm2:reload)"
+pnpm release:swap
+pnpm pm2:reload
 
 echo "==> [4/4] Chờ API sẵn sàng"
 PORT="${WEB_PORT:-8080}"

@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "build:release": "tsc --noEmit && vite build --outDir dist-next --emptyOutDir",
+    "swap": "[ -d dist-next ] || { echo 'Chưa có dist-next — chạy build:release trước'; exit 1; }; rm -rf dist-prev && { [ ! -d dist ] || mv dist dist-prev; } && mv dist-next dist"
   },
   "dependencies": {
     "@ant-design/icons": "^5.6.1",

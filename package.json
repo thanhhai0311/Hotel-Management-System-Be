@@ -16,6 +16,13 @@
     "lint": "pnpm --filter web lint",
     "typecheck": "pnpm --filter web typecheck",
     "docker:up": "docker compose up -d --build",
-    "docker:down": "docker compose down"
+    "docker:down": "docker compose down",
+    "build:web": "pnpm --filter web build",
+    "build:api": "pnpm --filter api build",
+    "release:build": "pnpm --filter web build:release && pnpm --filter api build",
+    "release:swap": "pnpm --filter web swap && pnpm --filter api swap",
+    "pm2:reload": "pm2 startOrReload ecosystem.config.cjs --update-env && pm2 save",
+    "release": "pnpm release:build && pnpm release:swap && pnpm pm2:reload",
+    "deploy:pm2": "bash deploy/pm2-deploy.sh"
   }
 }

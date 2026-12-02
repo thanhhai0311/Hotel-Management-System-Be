@@ -356,6 +356,9 @@ bash deploy/pm2-deploy.sh --no-pull
 
 | Việc | Lệnh |
 | --- | --- |
+| Build + đổi bản + reload (không pull) | `pnpm release` |
+| Chỉ build (chưa đụng bản đang chạy) | `pnpm release:build` |
+| Đổi sang bản vừa build | `pnpm release:swap` rồi `pnpm pm2:reload` |
 | Trạng thái | `pm2 status` |
 | Log | `pm2 logs hotel-api` / `pm2 logs hotel-web` |
 | Khởi động lại | `pm2 restart hotel-api` |
