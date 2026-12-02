@@ -82,6 +82,7 @@ coverage/
 # ==============================================
 .env
 .env.*
+!.env.example
 *.env.local
 application-prod.yml
 application-prod.properties
